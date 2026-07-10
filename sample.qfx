@@ -1,0 +1,78 @@
+OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+SECURITY:NONE
+ENCODING:USASCII
+CHARSET:1252
+
+<OFX>
+  <SIGNONMSGSRSV1>
+    <SONRS>
+      <STATUS>
+        <CODE>0</CODE>
+        <SEVERITY>INFO</SEVERITY>
+      </STATUS>
+      <DTSERVER>20260710165638</DTSERVER>
+      <LANGUAGE>ENG</LANGUAGE>
+      <FI>
+        <ORG>YourBank Name</ORG>
+        <FID>12345</FID>
+      </FI>
+      <INTUIT.BID>2430</INTUIT.BID>
+    </SONRS>
+  </SIGNONMSGSRSV1>
+  <BANKMSGSRSV1>
+    <STMTTRNRS>
+      <TRNUID>1</TRNUID>
+      <STATUS>
+        <CODE>0</CODE>
+        <SEVERITY>INFO</SEVERITY>
+      </STATUS>
+      <STMTRS>
+        <CURDEF>USD</CURDEF>
+        <BANKACCTFROM>
+          <BANKID>021000021</BANKID>
+          <ACCTID>123456789</ACCTID>
+          <ACCTTYPE>CHECKING</ACCTTYPE>
+        </BANKACCTFROM>
+        <BANKTRANLIST>
+          <DTSTART>20260601000000</DTSTART>
+          <DTEND>20260630000000</DTEND>
+          
+          <!-- Transaction 1: Direct Deposit (Credit) -->
+          <STMTTRN>
+            <TRNTYPE>CREDIT</TRNTYPE>
+            <DTPOSTED>20260615120000</DTPOSTED>
+            <TRNAMT>2500.00</TRNAMT>
+            <FITID>20260615001</FITID>
+            <NAME>ACME CORP PAYROLL</NAME>
+            <MEMO>Direct Deposit</MEMO>
+          </STMTTRN>
+          
+          <!-- Transaction 2: Grocery Store (Debit) -->
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260616143000</DTPOSTED>
+            <TRNAMT>-124.50</TRNAMT>
+            <FITID>20260616002</FITID>
+            <NAME>Supermarket Central</NAME>
+            <MEMO>Groceries</MEMO>
+          </STMTTRN>
+
+          <!-- Transaction 3: ATM Withdrawal (Debit) -->
+          <STMTTRN>
+            <TRNTYPE>CASH</TRNTYPE>
+            <DTPOSTED>20260618091500</DTPOSTED>
+            <TRNAMT>-60.00</TRNAMT>
+            <FITID>20260618003</FITID>
+            <NAME>ATM WITHDRAWAL</NAME>
+          </STMTTRN>
+        </BANKTRANLIST>
+        <LEDGERBAL>
+          <BALAMT>5315.50</BALAMT>
+          <DTASOF>20260630000000</DTASOF>
+        </LEDGERBAL>
+      </STMTRS>
+    </STMTTRNRS>
+  </BANKMSGSRSV1>
+</OFX>
