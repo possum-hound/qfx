@@ -31,12 +31,19 @@ import pandas as pd
 def dateposted_to_date(date):
     """
     Convert OFX date string to datetime object.
-    Expected format: YYYYMMDDHHMMSS (ISO 8601 extended)
+    Accepts YYYYMMDD or YYYYMMDDHHMMSS, optionally followed by fractional
+    seconds and/or a timezone, e.g. 20250115120000.000[-5:EST]. The fraction
+    and timezone are ignored.
     Returns None if conversion fails.
     """
-    date_format = "%Y%m%d%H%M%S"
+    match = re.match(r'\d+', date) if isinstance(date, str) else None
+    digits = match.group() if match else ""
     try:
-        return datetime.strptime(date, date_format)
+        if len(digits) >= 14:
+            return datetime.strptime(digits[:14], "%Y%m%d%H%M%S")
+        if len(digits) == 8:
+            return datetime.strptime(digits, "%Y%m%d")
+        raise ValueError
     except ValueError:
         print(f"Error: Incorrect date format for date {date}")
         return None
@@ -67,12 +74,25 @@ def checknum_to_int(checknum):
 
 
 # Compile regex patterns for parsing QFX file
-# Match transaction start tags
-trans = re.compile(r'<STMTTRN>', re.UNICODE)
-# Match field names (tags)
-field = re.compile(r'((?<=<)[.A-Z0-9]+(?=>[^<]))', re.UNICODE)
-# Match data between tags
-data = re.compile(r'(?<=>)[^<\^\n]+', re.UNICODE)
+# Match the body of each transaction. Works whether a transaction is on one
+# line or spread across many, and whether or not </STMTTRN> closing tags are
+# present (in SGML-style OFX they are optional).
+trans = re.compile(
+    r'<STMTTRN>(.*?)(?=</STMTTRN>|<STMTTRN>|</BANKTRANLIST>|\Z)',
+    re.DOTALL)
+# Match a field tag and its value, e.g. <TRNAMT>-42.50
+field = re.compile(r'<([.A-Z0-9]+)>([^<\r\n]*)')
+
+
+def parse_transactions(text):
+    """Return a list of {TAG: value} dicts, one per <STMTTRN> in the text."""
+    transactions = []
+    for body in trans.findall(text):
+        fields = {tag: value.strip() for tag, value in field.findall(body)
+                  if value.strip()}
+        if fields:
+            transactions.append(fields)
+    return transactions
 
 
 # Set up command line argument parser
@@ -82,22 +102,9 @@ parser.add_argument("excel_file_path", type=str,
                     help="Path to save the Excel file")
 args = parser.parse_args()
 
-transactions = []
-
 # Read and parse the QFX file
 with open(args.ofx_file_path, "r") as f:
-    for line in f:
-
-        if trans.match(line):
-
-            fl = field.findall(line)
-            dt = data.findall(line)
-            # Verify field and data counts match
-            if len(fl) == len(dt):
-                transactions.append(dict(zip(fl, dt)))
-            else:
-                print(f"Warning: Mismatched lengths for \
-                        fields and data on line: {line}")
+    transactions = parse_transactions(f.read())
 
 
 # Convert transactions to DataFrame
@@ -114,6 +121,11 @@ df.rename(columns={
     "MEMO": "Memo"},
           inplace=True)
 
+# Use a fixed column set and order: the Excel formatting below relies on
+# Date being column B and Amount column F. Fields missing from the file
+# (e.g. no CHECKNUM on any transaction) become empty columns.
+df = df.reindex(columns=["Id", "Date", "Type", "Name",
+                         "Check Num", "Amount", "Memo"])
 
 # Convert data types
 df["Amount"] = df["Amount"].apply(trnamt_to_float)
@@ -138,12 +150,20 @@ def create_table_settings(df):
 
 def format_date_column(worksheet, df, date_fmt):
     for inx, value in enumerate(df["Date"]):
-        worksheet.write_datetime(inx + 1, 1, value, date_fmt)
+        if pd.isna(value):
+            # Unparseable or missing date: leave the cell blank
+            worksheet.write_blank(inx + 1, 1, None, date_fmt)
+        else:
+            worksheet.write_datetime(inx + 1, 1, value, date_fmt)
 
 
 def format_amount_column(worksheet, df, currency_fmt):
     for inx, value in enumerate(df["Amount"]):
-        worksheet.write_number(inx + 1, 5, value, currency_fmt)
+        if pd.isna(value):
+            # Unparseable or missing amount: leave the cell blank
+            worksheet.write_blank(inx + 1, 5, None, currency_fmt)
+        else:
+            worksheet.write_number(inx + 1, 5, value, currency_fmt)
 
 
 def create_format_objects(workbook):
@@ -155,6 +175,7 @@ def create_format_objects(workbook):
 
 def write_formatted_excel(df, excel_path):
     writer = pd.ExcelWriter(excel_path, engine="xlsxwriter")
+    df.to_excel(writer, sheet_name="Sheet1", index=False)
 
     # Get workbook and worksheet objects
     workbook = writer.book
@@ -182,7 +203,7 @@ try:
     write_formatted_excel(df, args.excel_file_path)
 except ValueError as e:
     if "Invalid extension" in str(e):
-         print(f"Error: Cannot write to \
+        print(f"Error: Cannot write to \
                 {args.excel_file_path}\
                 - xlsxwriter only supports .xlsx files")
         print("Please provide a filename with .xlsx extension")
